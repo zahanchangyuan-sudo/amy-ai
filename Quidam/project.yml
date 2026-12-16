@@ -1,0 +1,46 @@
+name: Persona5Fortune
+options:
+  bundleIdPrefix: com.phantomthieves
+  deploymentTarget:
+    iOS: "16.0"
+  developmentLanguage: zh-Hant
+targets:
+  Persona5Fortune:
+    type: application
+    platform: iOS
+    sources:
+      - Persona5Fortune
+    preBuildScripts:
+      - name: Restore binary assets
+        script: |
+          for f in $(find "$SRCROOT/Persona5Fortune" -name '*.png.b64'); do
+            python3 -c 'import base64,sys; open(sys.argv[2],"wb").write(base64.b64decode(open(sys.argv[1]).read()))' "$f" "${f%.b64}"
+          done
+        inputFiles:
+          - Persona5Fortune/Assets.xcassets/AppIcon.appiconset/icon-1024.png.b64
+          - Persona5Fortune/Assets.xcassets/QuidamSplash.imageset/quidam-splash@2x.png.b64
+          - Persona5Fortune/Assets.xcassets/QuidamSplash.imageset/quidam-splash@3x.png.b64
+        outputFiles:
+          - Persona5Fortune/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          - Persona5Fortune/Assets.xcassets/QuidamSplash.imageset/quidam-splash@2x.png
+          - Persona5Fortune/Assets.xcassets/QuidamSplash.imageset/quidam-splash@3x.png
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.phantomthieves.fortune
+        PRODUCT_NAME: Persona5Fortune
+        MARKETING_VERSION: "1.6.4"
+        CURRENT_PROJECT_VERSION: "33"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Quidam"
+        INFOPLIST_FILE: Support/Info.plist
+        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleLightContent
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""

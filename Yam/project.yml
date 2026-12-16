@@ -1,0 +1,30 @@
+name: JiuXing
+options:
+  bundleIdPrefix: com.minrifumknri
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  JiuXing:
+    type: application
+    platform: iOS
+    sources: [JiuXing]
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_NAME: JiuXing
+        PRODUCT_BUNDLE_IDENTIFIER: com.minrifumknri.jiuxing
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Yam"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "1.1.2"
+        CURRENT_PROJECT_VERSION: "5"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+
+        INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: YES
