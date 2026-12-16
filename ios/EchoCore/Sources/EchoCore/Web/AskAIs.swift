@@ -69,6 +69,10 @@ public enum AskAIs {
         public let key: String
 
         static func detect(_ k: String) -> Provider? {
+            if k.hasPrefix("LLM_") {
+                return Provider(name: "Muse", endpoint: "https://api.meta.ai/v1/chat/completions",
+                                models: ["muse-spark-1.3", "muse-wonder-1.0", "muse-ember-1.1", "muse-spark-1.2", "muse-ember-1.0"], key: k)
+            }
             if k.hasPrefix("xai-") {
                 return Provider(name: "Grok", endpoint: "https://api.x.ai/v1/chat/completions", models: ["grok-4", "grok-3", "grok-3-mini"], key: k)
             }
@@ -408,7 +412,7 @@ public enum AskAIs {
 
     // MARK: - ChatGPT、Grok、DeepSeek、Groq（跟 OpenAI 一樣的格式）
 
-    static let retryCodes = [404, 429, 500, 503, 529].map(httpError)
+    static let retryCodes = [402, 403, 404, 429, 500, 503, 529].map(httpError)
 
     static func compatible(_ p: Provider, system: String, user: String, history: [Turn] = []) async -> Reply {
         var last = Reply(name: p.name, text: "", error: "沒有回答")
@@ -516,9 +520,16 @@ public enum AskAIs {
 
     static func openRouterText(_ d: Data?) -> String? {
         guard let d, let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let ch = o["choices"] as? [[String: Any]], let m = ch.first?["message"] as? [String: Any],
-              let t = m["content"] as? String else { return nil }
-        let s = stripThinking(t)
+              let ch = o["choices"] as? [[String: Any]], let m = ch.first?["message"] as? [String: Any] else { return nil }
+        let raw: String
+        if let t = m["content"] as? String {
+            raw = t
+        } else if let parts = m["content"] as? [[String: Any]] {
+            raw = parts.compactMap { $0["text"] as? String }.joined()
+        } else {
+            return nil
+        }
+        let s = stripThinking(raw)
         return s.isEmpty ? nil : s
     }
 
@@ -535,7 +546,8 @@ public enum AskAIs {
         switch code {
         case 0: return "連不上（網路或逾時）"
         case 400: return "請求格式不對"
-        case 401, 403: return "金鑰不對或沒有權限"
+        case 401: return "金鑰不對或已失效"
+        case 403: return "這個模型沒有權限"
         case 402: return "這個模型要付費（帳戶需要儲值）"
         case 404: return "找不到這個模型"
         case 429: return "今天的免費次數用完了，或問得太頻繁"

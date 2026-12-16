@@ -194,13 +194,23 @@ final class LlamaRunner {
         return false
     }
 
-    /// 照這個模型自己的對話格式把對話排好（Qwen 是 ChatML、Gemma 是 <start_of_turn>、Llama 3 是 <|start_header_id|>…）。
-    /// llama.cpp 認不得的格式就用 ChatML。Qwen 這種會先想很久的模型，最後先放一段空的思考，讓它直接回答
-    func chatPrompt(_ messages: [(role: String, content: String)]) -> String {
+    /// 照這個模型自己的對話格式把對話排好（Qwen 是 ChatML、Gemma 4 是 <|turn>、Llama 3 是 <|start_header_id|>…）。
+    /// enableThinking：開啟時啟用 Gemma 4（<|think|>）與 Qwen 3（<think>）原生深度思考，大幅提升推理、數學與邏輯智商。
+    func chatPrompt(_ messages: [(role: String, content: String)], enableThinking: Bool = false) -> String {
         let tmpl = cachedTemplate
-        // Gemma 4（<|turn>user … <turn|>）llama.cpp 還不會排，自己排
+        // Gemma 4（<|turn>user … <turn|>）llama.cpp 還不會排，照官方規範自排（開啟思考時於 system 回合加 <|think|>）
         if (tmpl ?? "").contains("<|turn>") {
-            return messages.map { "<|turn>\($0.role == "assistant" ? "model" : $0.role)\n\($0.content)<turn|>\n" }.joined() + "<|turn>model\n"
+            var out = ""
+            if enableThinking, messages.first?.role != "system" {
+                out += "<|turn>system\n<|think|><turn|>\n"
+            }
+            for (i, m) in messages.enumerated() {
+                let role = m.role == "assistant" ? "model" : m.role
+                let body = (enableThinking && i == 0 && m.role == "system" && !m.content.contains("<|think|>"))
+                    ? "<|think|>\n" + m.content : m.content
+                out += "<|turn>\(role)\n\(body)<turn|>\n"
+            }
+            return out + "<|turn>model\n"
         }
         let cRoles = messages.map { strdup($0.role) }
         let cContents = messages.map { strdup($0.content) }
@@ -218,7 +228,9 @@ final class LlamaRunner {
         } else {
             out = messages.map { "<|im_start|>\($0.role)\n\($0.content)<|im_end|>\n" }.joined() + "<|im_start|>assistant\n"
         }
-        if (tmpl ?? "").contains("<think>") && out.hasSuffix("<|im_start|>assistant\n") { out += "<think>\n\n</think>\n\n" }
+        if !enableThinking && (tmpl ?? "").contains("<think>") && out.hasSuffix("<|im_start|>assistant\n") {
+            out += "<think>\n\n</think>\n\n"
+        }
         return out
     }
 
@@ -251,8 +263,8 @@ final class LlamaRunner {
     /// 接著 prompt 往下寫。onText 每多出完整的幾個字就回呼一次（中文一個字可能拆成好幾個 token，湊完整才給）；
     /// stop 裡的任何一個出現就停；shouldStop 回傳 true 就中斷（使用者取消、記憶體警告或切換前後景運算）。
     /// maxTokens 為 nil 時不設人為字數上限，直到模型自然結束（EOG／stop）或接近脈絡視窗為止。
-    func generate(prompt: String, maxTokens: Int? = nil, grace: Int = 0, temperature: Float = 0.7, topP: Float = 0.8, topK: Int32 = 20,
-                  repeatPenalty: Float = 1.05, stop: [String] = [], seed: UInt32 = 0,
+    func generate(prompt: String, maxTokens: Int? = nil, grace: Int = 0, temperature: Float = 0.7, topP: Float = 0.95, topK: Int32 = 64,
+                  minP: Float = 0.05, repeatPenalty: Float = 1.0, stop: [String] = [], seed: UInt32 = 0,
                   shouldStop: () -> Bool = { false }, onText: (String) -> Void = { _ in }) throws -> Result {
         let started = Date()
         var governor = isGPU ? nil : CPUGovernor(maxRatio: 0.56)
@@ -303,9 +315,13 @@ final class LlamaRunner {
         let sp = llama_sampler_chain_default_params()
         guard let chain = llama_sampler_chain_init(sp) else { throw Failure.context }
         defer { llama_sampler_free(chain) }
-        // 先 top_k / top_p 把候選集從 26 萬詞表縮到 <= 20 個，再算重複懲罰（大幅省下每 token 採樣時間）
+        // 採用 Gemma 4 / Qwen 3 官方推薦採樣鏈：top_k(64) -> top_p(0.95) -> min_p(0.05) -> temp -> dist，
+        // 避免過窄的 top_k=20 與硬扣 repeatPenalty 破壞中文表達與推理準確率
         llama_sampler_chain_add(chain, llama_sampler_init_top_k(topK))
         llama_sampler_chain_add(chain, llama_sampler_init_top_p(topP, 1))
+        if minP > 0 {
+            llama_sampler_chain_add(chain, llama_sampler_init_min_p(minP, 1))
+        }
         if repeatPenalty > 1.001 {
             llama_sampler_chain_add(chain, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, repeatPenalty, 0, 0))
         }

@@ -57,38 +57,37 @@ struct NotchedPanel: Shape {
     }
 }
 
-/// 漫畫網點背景 + 斜向光帶（GPU 光柵快取，捲動與串流時不重複重繪數千個圓點）。
+/// 漫畫網點背景 + 斜向光帶（底色與漸層由 CoreAnimation 首幀零延遲繪製，網點單一 Path 批次繪製，不黑屏）。
 struct HalftoneBackground: View {
     var body: some View {
         ZStack {
             Theme.ink
-            Canvas { ctx, size in
-                let step: CGFloat = 14
+            LinearGradient(colors: [Theme.neonPink.opacity(0.16), .clear, Theme.signal.opacity(0.1)],
+                           startPoint: .topTrailing, endPoint: .bottomLeading)
+            Canvas(opaque: false, colorMode: .nonLinear, rendersAsynchronously: true) { ctx, size in
+                let step: CGFloat = 18
+                var path = Path()
                 var y: CGFloat = 0
                 var row = 0
                 while y < size.height + step {
                     var x: CGFloat = row % 2 == 0 ? 0 : step / 2
                     while x < size.width + step {
-                        // 越靠右下，網點越大
-                        let t = min(1, (x / size.width + y / size.height) / 2)
-                        let d = 1.2 + 2.6 * t
-                        ctx.fill(Path(ellipseIn: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d)),
-                                 with: .color(.white.opacity(0.05)))
+                        let t = min(1, (x / max(1, size.width) + y / max(1, size.height)) / 2)
+                        let d = 1.4 + 2.4 * t
+                        path.addEllipse(in: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d))
                         x += step
                     }
                     y += step * 0.866
                     row += 1
                 }
+                ctx.fill(path, with: .color(.white.opacity(0.05)))
             }
-            LinearGradient(colors: [Theme.neonPink.opacity(0.16), .clear, Theme.signal.opacity(0.1)],
-                           startPoint: .topTrailing, endPoint: .bottomLeading)
         }
-        .drawingGroup(opaque: true)
         .ignoresSafeArea()
     }
 }
 
-/// 黃黑警示條（GPU 光柵快取）。
+/// 黃黑警示條。
 struct HazardStripes: View {
     var height: CGFloat = 8
     var body: some View {
@@ -107,7 +106,6 @@ struct HazardStripes: View {
             }
         }
         .frame(height: height)
-        .drawingGroup(opaque: true)
     }
 }
 

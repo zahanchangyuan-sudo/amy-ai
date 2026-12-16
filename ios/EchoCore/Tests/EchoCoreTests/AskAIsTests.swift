@@ -92,13 +92,13 @@ final class AskAIsTests: XCTestCase {
 
     /// 一格貼好幾把金鑰，照開頭認出是哪一家
     func testRecognisesManyProviders() {
-        let c = AskAIs.Config(keys: ["AIzaSyExample123", "sk-ant-api03-abcdefg", "xai-abcdefghijk", "gsk_abcdefghijkl",
+        let c = AskAIs.Config(keys: ["AIzaSyExample123", "sk-ant-api03-abcdefg", "LLM_1607358788850350_nx9exampleLJY", "xai-abcdefghijk", "gsk_abcdefghijkl",
                                      "sk-proj-abcdefghijklmnop", "sk-0123456789abcdef0123456789abcdef", "sk-or-v1-abcdef", "", "短"])
         XCTAssertEqual(c.geminiKey, "AIzaSyExample123")
         XCTAssertEqual(c.anthropicKey, "sk-ant-api03-abcdefg")
         XCTAssertEqual(c.openRouterKey, "sk-or-v1-abcdef")
-        XCTAssertEqual(c.compat.map(\.name), ["Grok", "Groq", "ChatGPT", "DeepSeek"])
-        XCTAssertEqual(c.names, ["Claude", "Grok", "Groq", "ChatGPT", "DeepSeek", "Gemini", "OpenRouter"])
+        XCTAssertEqual(c.compat.map(\.name), ["Muse", "Grok", "Groq", "ChatGPT", "DeepSeek"])
+        XCTAssertEqual(c.names, ["Claude", "Muse", "Grok", "Groq", "ChatGPT", "DeepSeek", "Gemini", "OpenRouter"])
         XCTAssertFalse(AskAIs.Config(keys: ["", " "]).enabled)
         // Google AI Studio 新格式的金鑰（AQ. 開頭）；認不出的先當 Gemini 試
         XCTAssertEqual(AskAIs.Config(keys: ["AQ.Ab8RN6Example-Key_123"]).geminiKey, "AQ.Ab8RN6Example-Key_123")

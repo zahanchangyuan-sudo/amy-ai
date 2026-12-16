@@ -12,11 +12,13 @@ final class ChatViewModel: ObservableObject {
     @Published var turns: [ChatTurn] = []
     @Published var streaming: String?
     @Published var thinking = false
-    /// 請其他 AI 幫忙：金鑰存在鑰匙圈，其他設定存在 UserDefaults
-    @Published var openRouterKey = KeyStore.get("openrouter") { didSet { KeyStore.set("openrouter", openRouterKey.trimmingCharacters(in: .whitespacesAndNewlines)) } }
-    @Published var geminiKey = KeyStore.get("gemini") { didSet { KeyStore.set("gemini", geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)) } }
-    /// 各家 AI 的金鑰，一行一把（Gemini、Claude、ChatGPT、Grok、DeepSeek、Groq、OpenRouter 都可以，照開頭自動認）
-    @Published var aiKeys: String = ChatViewModel.initialKeys() { didSet { KeyStore.set("aikeys", aiKeys.trimmingCharacters(in: .whitespacesAndNewlines)) } }
+    /// 請其他 AI 幫忙：金鑰非同步從鑰匙圈讀入，避免冷啟動首幀阻塞閃黑
+    private var keysLoaded = false
+    private var historyLoaded = false
+    @Published var openRouterKey = "" { didSet { if keysLoaded { KeyStore.set("openrouter", openRouterKey.trimmingCharacters(in: .whitespacesAndNewlines)) } } }
+    @Published var geminiKey = "" { didSet { if keysLoaded { KeyStore.set("gemini", geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)) } } }
+    /// 各家 AI 的金鑰，一行一把（Meta Muse、Gemini、Claude、ChatGPT、Grok、DeepSeek、Groq、OpenRouter 都可以，照開頭自動認）
+    @Published var aiKeys = "" { didSet { if keysLoaded { KeyStore.set("aikeys", aiKeys.trimmingCharacters(in: .whitespacesAndNewlines)) } } }
     /// 舊版分開存的 Gemini、OpenRouter 金鑰搬過來
     static func initialKeys() -> String {
         let k = KeyStore.get("aikeys")
@@ -92,6 +94,8 @@ final class ChatViewModel: ObservableObject {
 
     /// Amy 的大腦（手機上跑的大型語言模型，不用網路、不用 API）：下載好了又開著就用它思考
     @Published var useBrain = true { didSet { save(useBrain, "useBrain") } }
+    /// 本地開源模型深度思考模式：對推理、數學、程式與複雜問題啟用原生思考鏈，大幅提升聰明度
+    @Published var brainThinking = true { didSet { save(brainThinking, "brainThinking") } }
     /// 本地開源模型免金鑰聯網搜尋：遇到最新資訊或需要查證的問題時，先上網抓資料再交給本地模型整理回答
     @Published var brainWebSearch = true { didSet { save(brainWebSearch, "brainWebSearch") } }
     /// 成人模式（18+）：大腦照設定的角色做成人角色扮演；預設關，要確認滿 18 歲才能打開
@@ -164,6 +168,7 @@ final class ChatViewModel: ObservableObject {
         translateOn = load("translateOn") ?? false
         translateTarget = load("translateTarget") ?? "en"
         useBrain = load("useBrain") ?? true
+        brainThinking = load("brainThinking") ?? true
         brainWebSearch = load("brainWebSearch") ?? true
         if !UserDefaults.standard.bool(forKey: "ninesun.brainOnV215") {
             UserDefaults.standard.set(true, forKey: "ninesun.brainOnV215")
@@ -176,10 +181,44 @@ final class ChatViewModel: ObservableObject {
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
             LocalBrain.shared.unload()
         }
-        if let data = try? Data(contentsOf: Self.historyURL),
-           let saved = try? JSONDecoder().decode([ChatTurn].self, from: data) {
-            turns = saved
+        // 金鑰（Keychain XPC）與歷史對話讀檔移至背景佇列，徹底消除開機首幀閃黑
+        ioQueue.async {
+            let orKey = KeyStore.get("openrouter")
+            let gKey = KeyStore.get("gemini")
+            let allKeys = Self.initialKeys()
+            let saved: [ChatTurn]? = (try? Data(contentsOf: Self.historyURL)).flatMap {
+                try? JSONDecoder().decode([ChatTurn].self, from: $0)
+            }
+            DispatchQueue.main.async {
+                self.openRouterKey = orKey
+                self.geminiKey = gKey
+                self.aiKeys = allKeys
+                self.keysLoaded = true
+                if let saved, !saved.isEmpty {
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        self.turns = self.turns.isEmpty ? saved : saved + self.turns
+                    }
+                }
+                self.historyLoaded = true
+                if self.bootEngineReady { self.appendWelcomeIfNeeded() }
+            }
         }
+    }
+
+    private func appendWelcomeIfNeeded() {
+        guard historyLoaded, turns.isEmpty else { return }
+        let hello = profile.birthday == nil
+            ? T("訊號接通！我是 Amy，底層是九型十二宮。告訴我你的生日和出生時間，例如「我是2000年1月1日早上8點出生的女生」，我就能用十二宮、八字、紫微讀懂你。",
+                "Signal connected! I'm Amy, built on the Nine & Twelve system. Tell me your birthday and birth time, e.g. “I was born on 2000-01-01 at 8am, I'm a woman”, and I'll read you through the twelve palaces, BaZi and Zi Wei. I speak 繁體中文, English, Español and Italiano.",
+                "¡Señal conectada! Soy Amy, basada en el sistema Nueve y Doce. Dime tu cumpleaños y hora de nacimiento, p. ej. «nací el 2000-01-01 a las 8, soy mujer», y te leeré con los doce palacios, BaZi y Zi Wei.",
+                "Segnale connesso! Sono Amy, basata sul sistema Nove e Dodici. Dimmi il tuo compleanno e l'ora di nascita, es. «sono nata il 2000-01-01 alle 8, sono una donna», e ti leggerò con i dodici palazzi, BaZi e Zi Wei.")
+            : T("訊號接通！歡迎回來。要看今天運勢、排八字紫微、算一卦，還是隨便聊聊？",
+                "Signal connected! Welcome back. Today's fortune, BaZi, Zi Wei, a hexagram, or just a chat?",
+                "¡Señal conectada! Bienvenido de nuevo. ¿Suerte de hoy, BaZi, Zi Wei, un hexagrama o charlar?",
+                "Segnale connesso! Bentornato. Fortuna di oggi, BaZi, Zi Wei, un esagramma o due chiacchiere?")
+        finish(ChatTurn(role: .echo, text: rules.enforce(hello), source: .tool), notify: false)
     }
 
     // MARK: - 開機
@@ -227,29 +266,22 @@ final class ChatViewModel: ObservableObject {
                     self.coreSnapshot = core.snapshot
                     self.modelInfo = (model.numParams, c.n_layer, c.n_head, c.n_embd, c.n_ctx, c.vocab_size)
                     self.applyOptions()
-                    if self.turns.isEmpty {
-                        let hello = self.profile.birthday == nil
-                            ? T("訊號接通！我是 Amy，底層是九型十二宮。告訴我你的生日和出生時間，例如「我是2000年1月1日早上8點出生的女生」，我就能用十二宮、八字、紫微讀懂你。",
-                                "Signal connected! I'm Amy, built on the Nine & Twelve system. Tell me your birthday and birth time, e.g. “I was born on 2000-01-01 at 8am, I'm a woman”, and I'll read you through the twelve palaces, BaZi and Zi Wei. I speak 繁體中文, English, Español and Italiano.",
-                                "¡Señal conectada! Soy Amy, basada en el sistema Nueve y Doce. Dime tu cumpleaños y hora de nacimiento, p. ej. «nací el 2000-01-01 a las 8, soy mujer», y te leeré con los doce palacios, BaZi y Zi Wei.",
-                                "Segnale connesso! Sono Amy, basata sul sistema Nove e Dodici. Dimmi il tuo compleanno e l'ora di nascita, es. «sono nata il 2000-01-01 alle 8, sono una donna», e ti leggerò con i dodici palazzi, BaZi e Zi Wei.")
-                            : T("訊號接通！歡迎回來。要看今天運勢、排八字紫微、算一卦，還是隨便聊聊？",
-                                "Signal connected! Welcome back. Today's fortune, BaZi, Zi Wei, a hexagram, or just a chat?",
-                                "¡Señal conectada! Bienvenido de nuevo. ¿Suerte de hoy, BaZi, Zi Wei, un hexagrama o charlar?",
-                                "Segnale connesso! Bentornato. Fortuna di oggi, BaZi, Zi Wei, un esagramma o due chiacchiere?")
-                        self.finish(ChatTurn(role: .echo, text: self.rules.enforce(hello), source: .tool), notify: false)
+                    self.bootEngineReady = true
+                    self.phase = .ready
+                    self.appendWelcomeIfNeeded()
+                    // 若 ModelStore 非同步掃描剛完成，補做一次背景預載
+                    if let brain = self.brainPath, !LocalBrain.shared.isLoaded {
+                        LocalBrain.shared.preload(modelPath: brain)
                     }
                     // 還沒有大腦：說一次怎麼讓 Amy 變聰明
                     if ModelStore.shared.readyModel == nil, !UserDefaults.standard.bool(forKey: "ninesun.brainTipShown") {
                         UserDefaults.standard.set(true, forKey: "ninesun.brainTipShown")
                         self.turns.append(ChatTurn(role: .echo, text: T(
-                            "💡 想讓我更聰明嗎？到右上角「調頻台」→「Amy 的大腦」按下載（大約 5 GB，建議接 Wi-Fi）。下載好之後我會在手機裡自己思考，不用網路、不用 API。",
-                            "💡 Want me smarter? Go to Tuning → Amy's brain and tap Download (about 5 GB, Wi-Fi recommended). Then I think on your phone, offline, no API.",
-                            "💡 ¿Quieres que sea más inteligente? Ve a Ajustes → Cerebro de Amy y toca Descargar (unos 5 GB, mejor con Wi-Fi).",
-                            "💡 Vuoi che sia più intelligente? Vai su Sintonia → Cervello di Amy e tocca Scarica (circa 5 GB, meglio con Wi-Fi)."), source: .tool))
+                            "💡 想讓我更聰明嗎？到右上角「調頻台」→「Amy 的大腦」下載 Qwen 3 8B 或 Gemma 4，或在「請其他 AI 幫忙」貼上 Meta Muse / Gemini 金鑰！",
+                            "💡 Want me smarter? Go to Tuning → Amy's brain to download Qwen 3 8B or Gemma 4, or paste a Meta Muse / Gemini key under Ask other AIs.",
+                            "💡 ¿Quieres que sea más inteligente? Ve a Ajustes → Cerebro de Amy para descargar Qwen 3 8B o Gemma 4.",
+                            "💡 Vuoi che sia più intelligente? Vai su Sintonia → Cervello di Amy per scaricare Qwen 3 8B o Gemma 4."), source: .tool))
                     }
-                    self.bootEngineReady = true
-                    self.phase = .ready
                 }
             } catch {
                 DispatchQueue.main.async { self.phase = .failed("\(error)") }
@@ -261,20 +293,20 @@ final class ChatViewModel: ObservableObject {
         phase = .ready
     }
 
-    var canSend: Bool { (engine != nil || (brainPath != nil && !adultMode)) && !thinking }
+    var canSend: Bool { (engine != nil || (brainPath != nil && !adultMode) || apiOn) && !thinking }
 
     // MARK: - 對話
 
     func send(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, engine != nil || (brainPath != nil && !adultMode), !thinking else { return }
+        guard !text.isEmpty, engine != nil || (brainPath != nil && !adultMode) || apiOn, !thinking else { return }
         turns.append(ChatTurn(role: .user, text: text))
         thinking = true
         streaming = ""
 
-        // 開源模型開著：直接交給本地模型（有開「本地模型聯網搜尋」時，遇到即時資訊／事實問題會先免金鑰上網抓資料再整理回答）。
-        // 成人模式另外照設定的角色聊
-        if let brain = brainPath, !adultMode {
+        // 未啟用雲端 AI API 且本地開源模型開著：直接交給本地模型（含深度思考＋免金鑰聯網搜尋）。
+        // 若已開啟「用 AI API 回答」並設定了 Meta Muse / Gemini 等金鑰，則走下方雲端優先流程（離線失敗時自動退回本地模型）。
+        if !apiOn, let brain = brainPath, !adultMode {
             rawBrain(text, brain: brain)
             return
         }
@@ -384,9 +416,9 @@ final class ChatViewModel: ObservableObject {
         // 命盤、運勢、心情先由 NineSun 的九型十二宮引擎算出來，再交給 AI 用這些結果回答（AI 自己算不出你的盤）；
         // 設定生日、規則這種會改資料的話還是 NineSun 自己處理。關掉：全部由 NineSun 自己回答
         if apiOn {
-            if RuleBook.parse(text) != nil {
+            if engine != nil, RuleBook.parse(text) != nil {
                 localReply(text)
-            } else if Self.isReading(text) || Self.fortuneWords(text) {
+            } else if engine != nil, Self.isReading(text) || Self.fortuneWords(text) {
                 localReply(text, viaAI: true)
             } else {
                 aiChat(text, autoDetect ? Lang.detect(text, fallback: language) : language)
@@ -532,30 +564,44 @@ final class ChatViewModel: ObservableObject {
             || BrainRoute.needsLookup(t) || BrainRoute.definition(t) || BrainRoute.namedWork(t) {
             return t
         }
-        // 5) 簡短的知識／推薦／比較／做法型問句（非問 AI 自己）
-        if t.count <= 60, !t.contains("你"),
+        // 5) 簡短的知識／推薦／比較／做法型問句（非問 AI 自己或私人問題）
+        if t.count <= 60, !t.contains("你"), !t.contains("我"),
            ["是誰", "誰是", "多高", "多大", "多遠", "多少", "幾歲", "哪裡", "推薦", "差別", "區別", "評價", "攻略", "做法", "食譜", "怎麼去",
+            "為什麼", "為何", "如何", "怎麼做", "什麼是", "介紹",
             "who is", "what is", "where is", "when did", "how many", "how much"].contains(where: { lower.contains($0) }) {
             return t
         }
         return nil
     }
 
-    /// 直接問開源模型：沒有系統指示與人格改寫；開啟「本地模型聯網搜尋」時，需要即時資訊或事實查證會先免金鑰上網抓網頁重點，
-    /// 再交給本地模型完整整理回答（全程支援背景執行與 KV cache 前綴複用）。
+    /// 判斷這一題是否開啟本地模型原生深度思考（<|think|> / <think>）：閒聊秒答，推理／計算／分析／查證題深度思考
+    private func shouldThink(for raw: String, hasWeb: Bool) -> Bool {
+        guard brainThinking else { return false }
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Companion.isSmallTalk(t) { return false }
+        if hasWeb || LocalBrain.isArithmetic(t) { return true }
+        return t.count >= 8 || t.contains("?") || t.contains("？")
+    }
+
+    /// 直接問開源模型：套用精煉高智商系統指示（固定常數，不破壞 KV cache 前綴複用）與原生深度思考模式；
+    /// 開啟「本地模型聯網搜尋」時，需要即時資訊或事實查證會先免金鑰上網抓網頁重點再整理回答（全程支援背景執行）。
     private func rawBrain(_ text: String, brain: String) {
         let model = ModelStore.shared.readyModel?.name ?? "開源模型"
+        let L = autoDetect ? Lang.detect(text, fallback: language) : language
+        let sys = LocalBrain.rawSystem(lang: L.rawValue)
         let gen = nextStreamGeneration()
         let past = turns.dropLast().suffix(12).filter { !$0.text.isEmpty }.map { LocalBrain.Turn(fromUser: $0.role == .user, text: $0.text) }
         let work = BackgroundWork.start()
 
         func runLocal(userPrompt: String, mode: LocalBrain.Mode, card: FortuneCard?, query: String?, usedWeb: Bool) {
+            let think = shouldThink(for: text, hasWeb: usedWeb)
             if UIApplication.shared.applicationState == .active {
                 self.streaming = LocalBrain.shared.isLoaded
-                    ? (usedWeb ? "🧠 \(model) 整理搜尋結果中…" : "🧠 \(model)…")
+                    ? (usedWeb ? "🧠 \(model) 整理搜尋結果中…" : (think ? "🧠 \(model) 深度思考中…" : "🧠 \(model)…"))
                     : "🧠 \(model) 讀取中…（第一次要幾秒）"
             }
-            LocalBrain.shared.ask(modelPath: brain, system: "", history: Array(past), user: userPrompt, mode: mode, lang: "raw",
+            LocalBrain.shared.ask(modelPath: brain, system: sys, history: Array(past), user: userPrompt, mode: mode, lang: "raw",
+                                  enableThinking: think,
                                   onText: { [weak self] t in self?.streamUpdate(t, generation: gen) },
                                   done: { result in
                 DispatchQueue.main.async {
@@ -577,7 +623,6 @@ final class ChatViewModel: ObservableObject {
 
         if let query = rawWebQuery(for: text) {
             lastWebQuestion = query
-            let L = autoDetect ? Lang.detect(text, fallback: language) : language
             let asker = profile.birthday.map { Destiny($0).type }
             // 搜尋網頁的同時先在背景預載本地模型，搜完立刻開始生成
             if !LocalBrain.shared.isLoaded { LocalBrain.shared.preload(modelPath: brain) }
@@ -602,13 +647,14 @@ final class ChatViewModel: ObservableObject {
                 let prompt = hasWeb ? LocalBrain.rawWebPrompt(question: text, facts: facts, evidence: evidence, lang: L.rawValue) : text
                 await MainActor.run {
                     self.saveFile(SelfTuning.shared.state, Self.tuningURL)
-                    runLocal(userPrompt: prompt, mode: hasWeb ? .grounded : .chat, card: hasWeb ? r.card : nil, query: hasWeb ? query : nil, usedWeb: hasWeb)
+                    let m: LocalBrain.Mode = (hasWeb || LocalBrain.isArithmetic(text)) ? .grounded : .chat
+                    runLocal(userPrompt: prompt, mode: m, card: hasWeb ? r.card : nil, query: hasWeb ? query : nil, usedWeb: hasWeb)
                 }
             }
             return
         }
 
-        runLocal(userPrompt: text, mode: .chat, card: nil, query: nil, usedWeb: false)
+        runLocal(userPrompt: text, mode: LocalBrain.isArithmetic(text) ? .grounded : .chat, card: nil, query: nil, usedWeb: false)
     }
 
     /// 回頭查上一題：引擎自己知道的（算得出來、常識、知識庫）直接當資料；引擎不知道的上網查。查到的交給大腦對照
@@ -791,20 +837,31 @@ final class ChatViewModel: ObservableObject {
             persona += "\n\n【Amy 用九型十二宮算出來的結果】（這是精確推算，宮位、數字、好正壞、年份一個都不能改，也不要自己另外算）\n" + chart
                 + "\n\n用上面的結果回答對方的問題：先講結論，再用白話說為什麼（起因 → 落在哪個領域 → 呈現出來的樣子 → 心裡的感受），最後給一個具體可做的建議。"
         }
-        streaming = cfg.names.count > 1 ? "🤖 同時問 " + cfg.names.joined(separator: "、") + "，再融合成我的看法…" : "🤖 思考中…"
+        streaming = cfg.names.count > 1 ? "🤖 同時問 " + cfg.names.joined(separator: "、") + "，再融合成我的看法…"
+            : "🤖 \(cfg.names.first ?? "AI") 思考中…"
         let work = BackgroundWork.start()
         Task { [self] in
             let reply = await AskAIs.chat(text, history: past, evidence: [], lang: L, config: cfg, persona: persona)
             await MainActor.run {
                 guard reply.error == nil else {
-                    // AI 回答不了（額度用完、忙線…）：不卡住、不報錯，NineSun 自己回答
+                    // 雲端 AI 回答不了（離線、額度用完、忙線…）：優先無縫退回本地大腦，沒大腦再由引擎回答
                     self.streaming = ""
-                    self.localReply(text)
-                    work.end()
+                    if let brain = self.brainPath, !self.adultMode {
+                        work.end()
+                        self.rawBrain(text, brain: brain)
+                    } else if self.engine != nil {
+                        self.localReply(text)
+                        work.end()
+                    } else {
+                        self.finish(ChatTurn(role: .echo, text: "連線失敗：\(reply.error ?? "請檢查網路或金鑰")", source: .tool))
+                        work.end()
+                    }
                     return
                 }
                 self.streaming = ""
-                self.play(text: reply.text, final: ChatTurn(role: .echo, text: reply.text, source: .neural)) {
+                var turn = ChatTurn(role: .echo, text: reply.text, source: .neural)
+                turn.model = reply.name
+                self.play(text: reply.text, final: turn) {
                     work.end()
                 }
             }

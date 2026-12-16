@@ -102,6 +102,7 @@ final class LocalBrain {
     /// 寫到一半切到背景或鎖螢幕：自動匯出 KV 快取並在背景以純 CPU mmap 無縫接著生成到自然結束，回到前景再切回 GPU。
     /// 若單一脈絡視窗寫滿仍未自然收尾，會自動滑動視窗續寫直到模型自己說完，不會中途截斷。
     func ask(modelPath: String, system: String, history: [Turn], user: String, mode: Mode, lang: String,
+             enableThinking: Bool = false,
              onText: @escaping (String) -> Void, done: @escaping (Swift.Result<LlamaRunner.Result, Error>) -> Void) {
         queue.async {
             self.lock.lock(); self.cancelled = false; self.lock.unlock()
@@ -139,7 +140,8 @@ final class LocalBrain {
                     forceCPUOnce = false
                     // 切回前景時立刻把背景期間累積寫好的字刷新到畫面一次
                     if wantGPU && !written.isEmpty {
-                        onText(Self.tidy(written, lang: lang))
+                        let shown = Self.tidy(written, lang: lang)
+                        onText(shown.isEmpty && Self.isThinkingBlock(written) ? "🧠 深度思考中…" : shown)
                         lastUIEmit = CFAbsoluteTimeGetCurrent()
                     }
                     let res: LlamaRunner.Result
@@ -152,7 +154,8 @@ final class LocalBrain {
                         let sofar = written
                         let remaining = most.map { max(1, $0 - tokens) }
                         let canSwitch = switches + 1 < maxSwitches
-                        res = try r.generate(prompt: r.chatPrompt(messages) + sofar, maxTokens: remaining, grace: grace, temperature: temp,
+                        res = try r.generate(prompt: r.chatPrompt(messages, enableThinking: enableThinking) + sofar,
+                                             maxTokens: remaining, grace: grace, temperature: temp,
                                              stop: Self.stops,
                                              shouldStop: { self.isCancelled || (canSwitch && (wantGPU ? !self.isActive : self.isActive)) },
                                              onText: { partial in
@@ -161,7 +164,13 @@ final class LocalBrain {
                                                  let now = CFAbsoluteTimeGetCurrent()
                                                  guard now - lastUIEmit >= 0.045 else { return }
                                                  lastUIEmit = now
-                                                 onText(Self.tidy(sofar + partial, lang: lang))
+                                                 let full = sofar + partial
+                                                 let shown = Self.tidy(full, lang: lang)
+                                                 if shown.isEmpty && Self.isThinkingBlock(full) {
+                                                     onText("🧠 深度思考中…")
+                                                 } else if !shown.isEmpty {
+                                                     onText(shown)
+                                                 }
                                              })
                     } catch {
                         self.lock.lock(); self.runner = nil; self.loadedPath = nil; self.lock.unlock()
@@ -205,12 +214,34 @@ final class LocalBrain {
 
     // MARK: - 提示（給模型的話）
 
+    /// 模型是否正處於 <think> 或 <|channel>thought 內部推理階段
+    static func isThinkingBlock(_ s: String) -> Bool {
+        (s.contains("<think>") && !s.contains("</think>"))
+            || (s.contains("<|channel>") && !s.contains("<channel|>"))
+    }
+
+    /// 給本地開源模型的精煉高智商系統指示（固定不變、不放時刻，完整保留 KV cache 前綴複用）
+    static func rawSystem(lang: String) -> String {
+        switch lang {
+        case "en", "es", "it":
+            return """
+            You are Amy, an accurate, logical, and helpful AI assistant.
+            Think carefully before answering. For math, logic, coding, or complex questions, reason step by step and double-check your result. Answer directly and completely in the user's language, with clear structure when helpful. Never invent facts, dates, or numbers you do not know—state uncertainty honestly.
+            """
+        default:
+            return """
+            你是 Amy，一個聰明、邏輯清晰、準確可靠的 AI 助手。
+            回答前先釐清對方真正要問的重點；遇到數學、邏輯、程式、分析或複雜問題時一步一步推理並驗算，確保結論正確完整。直接用對方的語言回答（中文請用自然流暢的繁體中文），需要分點或步驟時清楚條列。不確定的事實、數字或日期請誠實說明，絕不胡編亂造。
+            """
+        }
+    }
+
     /// 每種模式的溫度；不人為限制生成字數（maxTokens = nil，交由模型自己說完）
     static func settings(_ mode: Mode) -> (temperature: Float, maxTokens: Int?) {
         switch mode {
         case .roleplay: return (0.85, nil)
-        case .chat: return (0.7, nil)
-        case .grounded, .reading: return (0.4, nil)
+        case .chat: return (0.65, nil)
+        case .grounded, .reading: return (0.3, nil)
         }
     }
 

@@ -17,10 +17,21 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
         let urls: [String]
     }
 
-    /// 大腦只剩 Gemma 4 E4B Mahou NSFW（使用者要求把官方原版 Gemma 4 E4B 拿掉，2026-11-18）
-    /// （拿掉的模型：手機裡選了它的改選這個，舊檔打開 App 時會刪掉，還沒下載完的會取消）
+    /// 本地大腦模型清單：保留原本已下載的 Gemma 4 Mahou，同時提供更聰明的官方推理／中文強化模型可自由切換
     static let models: [Model] = [
-        Model(id: "gemma4-e4b-mahou", name: "Gemma 4 E4B Mahou NSFW",
+        Model(id: "qwen3-8b", name: "Qwen 3 8B（聰明推理・中文最強）",
+              file: "Qwen3-8B-Q4_K_M.gguf", bytes: 5_027_784_512,
+              urls: ["https://huggingface.co/unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf",
+                     "https://hf-mirror.com/unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf"]),
+        Model(id: "gemma4-e4b-it", name: "Gemma 4 E4B 官方版（均衡準確）",
+              file: "gemma-4-E4B-it-Q4_K_M.gguf", bytes: 4_977_171_584,
+              urls: ["https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
+                     "https://hf-mirror.com/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf"]),
+        Model(id: "qwen3-4b", name: "Qwen 3 4B 輕量版（最速流暢）",
+              file: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", bytes: 2_497_281_120,
+              urls: ["https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+                     "https://hf-mirror.com/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"]),
+        Model(id: "gemma4-e4b-mahou", name: "Gemma 4 E4B Mahou NSFW（角色扮演）",
               file: "gemma4-e4b-mahou-nsfw.Q4_K_M.gguf", bytes: 5_302_273_152,
               urls: ["https://huggingface.co/mradermacher/gemma4-e4b-mahou-nsfw-GGUF/resolve/main/gemma4-e4b-mahou-nsfw.Q4_K_M.gguf",
                      "https://hf-mirror.com/mradermacher/gemma4-e4b-mahou-nsfw-GGUF/resolve/main/gemma4-e4b-mahou-nsfw.Q4_K_M.gguf"]),
@@ -67,19 +78,28 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
         cfg.sessionSendsLaunchEvents = true
         cfg.allowsCellularAccess = true
         session = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
-        // 以前選的模型已經拿掉了：改選清單上的（不然下載好了還顯示「用這個」）
         if !Self.models.contains(where: { $0.id == selectedID }) { selectedID = Self.models[0].id }
-        for m in Self.models { states[m.id] = isReady(m) ? .ready : .absent }
-        // 拿掉的舊模型還留在手機裡：刪掉，空出空間
-        let keep = Set(Self.models.map(\.file))
-        for f in (try? FileManager.default.contentsOfDirectory(atPath: Self.dir.path)) ?? [] where f.hasSuffix(".gguf") && !keep.contains(f) {
-            try? FileManager.default.removeItem(at: Self.dir.appendingPathComponent(f))
+        // 先輕量檢查本地檔案（移到背景執行緒避免開 App 首幀卡頓或閃黑）
+        DispatchQueue.global(qos: .userInitiated).async {
+            var initial: [String: State] = [:]
+            for m in Self.models { initial[m.id] = self.isReady(m) ? .ready : .absent }
+            let keep = Set(Self.models.map(\.file))
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: Self.dir.path)) ?? [] where f.hasSuffix(".gguf") && !keep.contains(f) {
+                try? FileManager.default.removeItem(at: Self.dir.appendingPathComponent(f))
+            }
+            DispatchQueue.main.async {
+                for (k, v) in initial where self.states[k] == nil { self.states[k] = v }
+                // 若先前未記錄偏好、但舊模型已經在手機裡，自動切回已下載好的模型免重下
+                if self.states[self.selectedID] != .ready,
+                   let already = Self.models.first(where: { self.states[$0.id] == .ready }) {
+                    self.selectedID = already.id
+                }
+            }
         }
         // 上次還沒下載完的（App 被關掉又打開）接回來
         session.getAllTasks { tasks in
             for t in tasks {
                 guard let id = t.taskDescription else { continue }
-                // 拿掉的模型還在下載：取消
                 guard Self.models.contains(where: { $0.id == id }) else { t.cancel(); continue }
                 DispatchQueue.main.async {
                     self.active.insert(id)

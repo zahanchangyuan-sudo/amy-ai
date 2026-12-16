@@ -9,8 +9,8 @@ struct ChatView: View {
     /// 回答寫到一半往上滑去看前面：不要一直把畫面拉回最新的字；滑回最下面、按「↓」或送出新訊息時才再跟著
     @State private var follow = true
     @State private var track = ChatScrollTrack()
-    /// 預設顯示最新 80 則訊息（使用 VStack 精確排版，徹底避免 iOS 17/18/26 LazyVStack 配鍵盤＋scrollTo 畫面變空白）
-    @State private var visibleLimit = 80
+    /// 預設顯示最新 30 則訊息（使用 VStack 精確排版，首幀最快且避免 LazyVStack 配鍵盤變空白）
+    @State private var visibleLimit = 30
     private static let liveTurnID = UUID()
 
     private var quick: [String] {

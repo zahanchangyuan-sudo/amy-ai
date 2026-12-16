@@ -26,11 +26,9 @@ final class BackgroundWork {
         }
     }
 
-    /// App 啟動時註冊前景／背景狀態監聽、預先建立靜音檔（不卡主執行緒）與通知權限
+    /// App 啟動時註冊前景／背景狀態監聽；通知權限與靜音檔預熱延後一拍，避免阻塞開機首幀
     static func setUp() {
         UNUserNotificationCenter.current().delegate = notificationDelegate
-        requestNotificationPermissionIfNeeded()
-        silence.warmUp()
         let nc = NotificationCenter.default
         nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
             LocalBrain.shared.setRunState(.inactive)
@@ -44,6 +42,10 @@ final class BackgroundWork {
             LocalBrain.shared.setRunState(.active)
         }
         LocalBrain.shared.setRunState(UIApplication.shared.applicationState == .active ? .active : .background)
+        DispatchQueue.main.async {
+            requestNotificationPermissionIfNeeded()
+            silence.warmUp()
+        }
     }
 
     /// SwiftUI scenePhase 備援同步，確保前後台狀態切換絕不漏接

@@ -96,8 +96,10 @@ struct SettingsView: View {
                 label(T("翻譯後念出來", "Read translations aloud", "Leer traducciones en voz alta", "Leggi le traduzioni ad alta voce"), "")
             }
             .tint(Theme.hazard)
-            TextField(T("AI 金鑰：一行一把，可以貼好幾把", "AI keys: one per line, paste as many as you like",
-                        "Claves de IA: una por línea", "Chiavi IA: una per riga"), text: $vm.aiKeys, axis: .vertical)
+            TextField(T("貼上 AI 金鑰（一行一把）：Meta Muse (LLM_…)、Gemini、Claude、ChatGPT、Grok、DeepSeek、OpenRouter",
+                        "Paste AI keys (one per line): Meta Muse (LLM_…), Gemini, Claude, ChatGPT, Grok, DeepSeek, OpenRouter",
+                        "Claves de IA (una por línea): Meta Muse (LLM_…), Gemini, Claude, ChatGPT, Grok",
+                        "Chiavi IA (una per riga): Meta Muse (LLM_…), Gemini, Claude, ChatGPT, Grok"), text: $vm.aiKeys, axis: .vertical)
                 .lineLimit(2...6)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -105,6 +107,11 @@ struct SettingsView: View {
                 .foregroundColor(Theme.paper)
                 .padding(10)
                 .background(Theme.panelHi)
+            Text(T("支援 Meta Muse（於 dev.meta.ai 申請 LLM_ 開頭金鑰）、Gemini、Claude、ChatGPT、Grok、DeepSeek、Groq、OpenRouter。開啟「用 AI API 回答」並貼上金鑰後優先由雲端 AI 回答，離線或失敗時自動退回本地大腦。",
+                   "Supports Meta Muse (LLM_… key from dev.meta.ai), Gemini, Claude, ChatGPT, Grok, DeepSeek, Groq and OpenRouter. When enabled with a key, cloud AI answers first and falls back to the local brain if offline.",
+                   "Compatible con Meta Muse (clave LLM_… en dev.meta.ai), Gemini, Claude, ChatGPT, Grok y OpenRouter.",
+                   "Supporta Meta Muse (chiave LLM_… su dev.meta.ai), Gemini, Claude, ChatGPT, Grok e OpenRouter."))
+                .font(.system(size: 11, weight: .medium)).foregroundColor(Theme.dim)
             let found = vm.aiConfig.names
             Text(found.isEmpty ? T("還沒認出任何金鑰", "No keys recognised yet", "Aún no hay claves", "Nessuna chiave ancora")
                                : T("✓ 認出：", "✓ Recognised: ", "✓ Reconocidas: ", "✓ Riconosciute: ") + found.joined(separator: "、"))
@@ -242,6 +249,16 @@ struct SettingsView: View {
         section(T("Amy 的大腦", "Amy's brain", "Cerebro de Amy", "Cervello di Amy") + " · BRAIN") {
             // 模型自己有開關（開著＝用大腦思考；關掉＝不用它，也從記憶體放掉）
             ForEach(ModelStore.models) { m in modelRow(m) }
+            // 深度思考模式：啟用 Gemma 4 / Qwen 3 原生內部推理鏈，複雜與邏輯題大幅變聰明
+            Toggle(isOn: $vm.brainThinking) {
+                label(T("深度思考模式（更聰明）", "Deep thinking mode (smarter)", "Modo pensamiento profundo", "Modalità pensiero profondo"), "")
+            }
+            .tint(Theme.hazard)
+            Text(T("開啟時，遇到推理、數學、寫程式或複雜問題，本地模型會先在背景深度推理再給出精準答案（簡單閒聊仍會直接快答）。",
+                   "When on, the local model reasons step by step before answering complex, logic, math or coding questions (casual chat stays fast).",
+                   "Activado, el modelo local razona paso a paso en preguntas complejas, lógica o matemáticas.",
+                   "Attivo: il modello locale ragiona passo dopo passo per domande complesse, logica o matematica."))
+                .font(.system(size: 12, weight: .medium)).foregroundColor(Theme.dim)
             // 免金鑰本地模型聯網搜尋：遇到即時資訊或需要查證的問題時，先上網抓網頁重點再交給本地模型回答
             Toggle(isOn: $vm.brainWebSearch) {
                 label(T("本地模型聯網搜尋（免金鑰）", "Local model web search (no API key)", "Búsqueda web local (sin clave)", "Ricerca web locale (senza chiave)"), "")
