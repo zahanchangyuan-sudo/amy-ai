@@ -6,8 +6,8 @@ import UIKit
 final class ChatViewModel: ObservableObject {
     enum Phase { case booting, ready, failed(String) }
 
-    @Published var phase: Phase = .booting
-    /// 引擎與核心模型是否已載入完成；搭配 BootView 進度條完整跑到 100% 再順暢切進聊天室
+    @Published var phase: Phase = .ready
+    /// 引擎與核心模型是否已載入完成
     @Published var bootEngineReady = false
     @Published var turns: [ChatTurn] = []
     @Published var streaming: String?
@@ -92,6 +92,8 @@ final class ChatViewModel: ObservableObject {
 
     /// Amy 的大腦（手機上跑的大型語言模型，不用網路、不用 API）：下載好了又開著就用它思考
     @Published var useBrain = true { didSet { save(useBrain, "useBrain") } }
+    /// 本地開源模型免金鑰聯網搜尋：遇到最新資訊或需要查證的問題時，先上網抓資料再交給本地模型整理回答
+    @Published var brainWebSearch = true { didSet { save(brainWebSearch, "brainWebSearch") } }
     /// 成人模式（18+）：大腦照設定的角色做成人角色扮演；預設關，要確認滿 18 歲才能打開
     @Published var adultMode = false { didSet { save(adultMode, "adultMode") } }
     @Published var roleCharacter = "" { didSet { save(roleCharacter, "roleCharacter") } }
@@ -162,6 +164,7 @@ final class ChatViewModel: ObservableObject {
         translateOn = load("translateOn") ?? false
         translateTarget = load("translateTarget") ?? "en"
         useBrain = load("useBrain") ?? true
+        brainWebSearch = load("brainWebSearch") ?? true
         if !UserDefaults.standard.bool(forKey: "ninesun.brainOnV215") {
             UserDefaults.standard.set(true, forKey: "ninesun.brainOnV215")
             useBrain = true
@@ -183,7 +186,7 @@ final class ChatViewModel: ObservableObject {
 
     func boot() {
         guard engine == nil else { return }
-        // 同步在背景預載本地大腦（開機儀式動畫播放同時已在背景暖機，進聊天室幾乎零等待）
+        // 同步在背景預載本地大腦（直進主頁的同時在背景暖機）
         if let brain = brainPath { LocalBrain.shared.preload(modelPath: brain) }
         queue.async {
             // 清理舊檔與讀取筆記／經驗都放背景執行緒，絕不拖慢啟動主執行緒
@@ -245,8 +248,8 @@ final class ChatViewModel: ObservableObject {
                             "💡 ¿Quieres que sea más inteligente? Ve a Ajustes → Cerebro de Amy y toca Descargar (unos 5 GB, mejor con Wi-Fi).",
                             "💡 Vuoi che sia più intelligente? Vai su Sintonia → Cervello di Amy e tocca Scarica (circa 5 GB, meglio con Wi-Fi)."), source: .tool))
                     }
-                    // 通知 BootView 引擎已就緒，等進度條完整跑到 100% 鎖定後再切進主畫面
                     self.bootEngineReady = true
+                    self.phase = .ready
                 }
             } catch {
                 DispatchQueue.main.async { self.phase = .failed("\(error)") }
@@ -254,26 +257,22 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    /// BootView 進度條完整跑到 100% 且訊號鎖定完成後呼叫，順暢進入聊天室
     func completeBootTransition() {
-        guard case .booting = phase, bootEngineReady else { return }
-        withAnimation(.easeOut(duration: 0.32)) {
-            phase = .ready
-        }
+        phase = .ready
     }
 
-    var canSend: Bool { engine != nil && !thinking }
+    var canSend: Bool { (engine != nil || (brainPath != nil && !adultMode)) && !thinking }
 
     // MARK: - 對話
 
     func send(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, engine != nil, !thinking else { return }
+        guard !text.isEmpty, engine != nil || (brainPath != nil && !adultMode), !thinking else { return }
         turns.append(ChatTurn(role: .user, text: text))
         thinking = true
         streaming = ""
 
-        // 開源模型開著：每一句都直接交給模型本身回答（不加 NineSun 的個性、不先查網路、不經過引擎、不改寫回答）。
+        // 開源模型開著：直接交給本地模型（有開「本地模型聯網搜尋」時，遇到即時資訊／事實問題會先免金鑰上網抓資料再整理回答）。
         // 成人模式另外照設定的角色聊
         if let brain = brainPath, !adultMode {
             rawBrain(text, brain: brain)
@@ -501,30 +500,115 @@ final class ChatViewModel: ObservableObject {
         return true
     }
 
-    /// 直接問開源模型：只給前面的對話和這句話，沒有系統指示；回答原樣顯示（只拿掉模型的思考過程和控制字）
+    /// 判斷開源模型這輪要不要先免金鑰上網查資料（回傳實際搜尋詞；nil 表示純本地直接回答）
+    private func rawWebQuery(for raw: String) -> String? {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        let lower = t.lowercased()
+        // 1) 明確要求上網查（就算開關剛切過或問句很長都一定幫查）
+        if let q = EchoEngine.explicitSearch(t) {
+            return q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? t : q
+        }
+        for p in ["重新查", "上網查一下", "上網查", "上網搜尋", "幫我查一下", "幫我查", "幫我搜", "查一下", "搜尋一下", "搜尋", "搜一下", "google ", "search again ", "search for ", "search ", "look up "] {
+            if lower.hasPrefix(p) {
+                let rest = String(t.dropFirst(p.count)).trimmingCharacters(in: CharacterSet(charactersIn: " ：:，,"))
+                if !rest.isEmpty { return rest }
+                return lastWebQuestion ?? turns.dropLast().last(where: { $0.role == .user })?.text
+            }
+        }
+        guard brainWebSearch else { return nil }
+        // 2) 質疑上一題（「你確定嗎」「再查一次」）：回頭幫上一題上網查證
+        if BrainRoute.isChallenge(t),
+           let prev = turns.dropLast().last(where: { $0.role == .user })?.text,
+           prev.count >= 3, !BrainRoute.isChallenge(prev) {
+            return prev
+        }
+        // 3) 純閒聊、算數、寫作／改寫／翻譯／寫程式、傾訴情緒：直接本地回答最快
+        if Companion.isSmallTalk(t) || LocalBrain.isArithmetic(t) || BrainRoute.feelingLow(t) { return nil }
+        let creative = ["寫一首", "寫一篇", "寫一段", "寫個故事", "幫我寫", "改寫", "潤飾", "續寫", "翻譯", "翻成", "寫程式", "寫一個", "write a ", "translate ", "rewrite "]
+        if creative.contains(where: { lower.contains($0) }) { return nil }
+        // 4) 即時資訊（天氣／新聞／股價／匯率／最新）、事實查詢（數字／人物／地點／時間／名單）、定義、作品
+        if WebSearch.wantsWeather(lower) || BrainRoute.timeSensitive(t) || AskAIs.needsFresh(t)
+            || BrainRoute.needsLookup(t) || BrainRoute.definition(t) || BrainRoute.namedWork(t) {
+            return t
+        }
+        // 5) 簡短的知識／推薦／比較／做法型問句（非問 AI 自己）
+        if t.count <= 60, !t.contains("你"),
+           ["是誰", "誰是", "多高", "多大", "多遠", "多少", "幾歲", "哪裡", "推薦", "差別", "區別", "評價", "攻略", "做法", "食譜", "怎麼去",
+            "who is", "what is", "where is", "when did", "how many", "how much"].contains(where: { lower.contains($0) }) {
+            return t
+        }
+        return nil
+    }
+
+    /// 直接問開源模型：沒有系統指示與人格改寫；開啟「本地模型聯網搜尋」時，需要即時資訊或事實查證會先免金鑰上網抓網頁重點，
+    /// 再交給本地模型完整整理回答（全程支援背景執行與 KV cache 前綴複用）。
     private func rawBrain(_ text: String, brain: String) {
         let model = ModelStore.shared.readyModel?.name ?? "開源模型"
         let gen = nextStreamGeneration()
-        streaming = LocalBrain.shared.isLoaded ? "🧠 \(model)…" : "🧠 \(model) 讀取中…（第一次要幾秒）"
         let past = turns.dropLast().suffix(12).filter { !$0.text.isEmpty }.map { LocalBrain.Turn(fromUser: $0.role == .user, text: $0.text) }
         let work = BackgroundWork.start()
-        LocalBrain.shared.ask(modelPath: brain, system: "", history: Array(past), user: text, mode: .chat, lang: "raw",
-                              onText: { [weak self] t in self?.streamUpdate(t, generation: gen) },
-                              done: { result in
-            DispatchQueue.main.async {
-                defer { work.end() }
-                switch result {
-                case .success(let r) where !r.text.isEmpty:
-                    var turn = ChatTurn(role: .echo, text: r.text, source: .neural)
-                    turn.model = model
-                    self.finish(turn)
-                case .success:
-                    self.finish(ChatTurn(role: .echo, text: "（模型沒有回答）", source: .tool))
-                case .failure(let e):
-                    self.finish(ChatTurn(role: .echo, text: "開源模型出錯了：\(e.localizedDescription)", source: .tool))
+
+        func runLocal(userPrompt: String, mode: LocalBrain.Mode, card: FortuneCard?, query: String?, usedWeb: Bool) {
+            if UIApplication.shared.applicationState == .active {
+                self.streaming = LocalBrain.shared.isLoaded
+                    ? (usedWeb ? "🧠 \(model) 整理搜尋結果中…" : "🧠 \(model)…")
+                    : "🧠 \(model) 讀取中…（第一次要幾秒）"
+            }
+            LocalBrain.shared.ask(modelPath: brain, system: "", history: Array(past), user: userPrompt, mode: mode, lang: "raw",
+                                  onText: { [weak self] t in self?.streamUpdate(t, generation: gen) },
+                                  done: { result in
+                DispatchQueue.main.async {
+                    defer { work.end() }
+                    switch result {
+                    case .success(let r) where !r.text.isEmpty:
+                        var turn = ChatTurn(role: .echo, text: r.text, source: .neural, card: card, tokens: query == nil ? nil : [])
+                        turn.model = usedWeb ? "\(model) · 聯網" : model
+                        turn.query = query
+                        self.finish(turn)
+                    case .success:
+                        self.finish(ChatTurn(role: .echo, text: "（模型沒有回答）", source: .tool))
+                    case .failure(let e):
+                        self.finish(ChatTurn(role: .echo, text: "開源模型出錯了：\(e.localizedDescription)", source: .tool))
+                    }
+                }
+            })
+        }
+
+        if let query = rawWebQuery(for: text) {
+            lastWebQuestion = query
+            let L = autoDetect ? Lang.detect(text, fallback: language) : language
+            let asker = profile.birthday.map { Destiny($0).type }
+            // 搜尋網頁的同時先在背景預載本地模型，搜完立刻開始生成
+            if !LocalBrain.shared.isLoaded { LocalBrain.shared.preload(modelPath: brain) }
+            streaming = "🔎 正在聯網搜尋資料…"
+            let show: @Sendable (String) -> Void = { [weak self] step in
+                DispatchQueue.main.async {
+                    guard let self, UIApplication.shared.applicationState == .active, self.thinking else { return }
+                    self.streaming = step
                 }
             }
-        })
+            Task { [self] in
+                let r = await WebAgent.run(query, facts: nil, lang: L, asker: asker, progress: show)
+                let got = r.found && !r.text.contains("擋住")
+                var evidence = got ? Array(r.evidence.prefix(5)) : []
+                if got, r.answered, evidence.isEmpty { evidence = [String(r.text.prefix(800))] }
+                var facts = got && r.answered && r.confident ? String(WebAgent.plain(r.text).prefix(900)) : ""
+                if got, r.confident, r.engines["wikibrief"] != nil, !r.evidence.isEmpty {
+                    facts = String(r.evidence.joined(separator: "\n").prefix(1000)) + "\n（資料來源：維基百科）"
+                    evidence = []
+                }
+                let hasWeb = !(facts.isEmpty && evidence.isEmpty)
+                let prompt = hasWeb ? LocalBrain.rawWebPrompt(question: text, facts: facts, evidence: evidence, lang: L.rawValue) : text
+                await MainActor.run {
+                    self.saveFile(SelfTuning.shared.state, Self.tuningURL)
+                    runLocal(userPrompt: prompt, mode: hasWeb ? .grounded : .chat, card: hasWeb ? r.card : nil, query: hasWeb ? query : nil, usedWeb: hasWeb)
+                }
+            }
+            return
+        }
+
+        runLocal(userPrompt: text, mode: .chat, card: nil, query: nil, usedWeb: false)
     }
 
     /// 回頭查上一題：引擎自己知道的（算得出來、常識、知識庫）直接當資料；引擎不知道的上網查。查到的交給大腦對照

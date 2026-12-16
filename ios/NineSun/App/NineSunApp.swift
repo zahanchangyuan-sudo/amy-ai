@@ -27,11 +27,8 @@ struct NineSunApp: App {
         WindowGroup {
             ZStack {
                 switch vm.phase {
-                case .ready:
-                    ChatView().transition(.opacity)
-                case .booting:
-                    BootView()
-                        .transition(.opacity.combined(with: .scale(scale: 1.03)))
+                case .ready, .booting:
+                    ChatView()
                 case .failed(let msg):
                     BootView(error: msg)
                 }

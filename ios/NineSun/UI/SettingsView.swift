@@ -242,6 +242,16 @@ struct SettingsView: View {
         section(T("Amy 的大腦", "Amy's brain", "Cerebro de Amy", "Cervello di Amy") + " · BRAIN") {
             // 模型自己有開關（開著＝用大腦思考；關掉＝不用它，也從記憶體放掉）
             ForEach(ModelStore.models) { m in modelRow(m) }
+            // 免金鑰本地模型聯網搜尋：遇到即時資訊或需要查證的問題時，先上網抓網頁重點再交給本地模型回答
+            Toggle(isOn: $vm.brainWebSearch) {
+                label(T("本地模型聯網搜尋（免金鑰）", "Local model web search (no API key)", "Búsqueda web local (sin clave)", "Ricerca web locale (senza chiave)"), "")
+            }
+            .tint(Theme.signal)
+            Text(T("開啟時，遇到最新資訊、新聞、天氣、價格或需要查證的事實問題，會先自動上網搜尋網頁與百科，再交給本地模型整理回答；也可以說「上網查 …」強制搜尋。關閉則純離線回答。",
+                   "When on, fresh news, weather, prices or factual questions automatically search the web first and pass the results to the local model; prefix with “search …” to force a lookup. Turn off for pure offline mode.",
+                   "Activado, busca automáticamente en la web noticias, clima o datos antes de responder con el modelo local.",
+                   "Attivo: cerca sul web notizie, meteo o fatti prima di rispondere con il modello locale."))
+                .font(.system(size: 12, weight: .medium)).foregroundColor(Theme.dim)
             // 成人模式：要確認滿 18 歲才打開
             Toggle(isOn: Binding(get: { vm.adultMode }, set: { on in if on { confirmAdult = true } else { vm.adultMode = false } })) {
                 label(T("成人模式（18+）", "Adult mode (18+)", "Modo adulto (18+)", "Modalità adulti (18+)"), "")

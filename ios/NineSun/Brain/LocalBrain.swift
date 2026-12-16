@@ -520,6 +520,50 @@ final class LocalBrain {
         return s
     }
 
+    /// 開源模型聯網搜尋後的提示：只放在當輪 user 訊息裡，不改動系統提示與歷史對話，完整保留 KV cache 前綴複用
+    static func rawWebPrompt(question: String, facts: String, evidence: [String], lang: String, now: Date = Date()) -> String {
+        let zh = !["en", "es", "it"].contains(lang)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: zh ? "zh_Hant_TW" : "en_US_POSIX")
+        f.dateFormat = zh ? "yyyy年M月d日" : "yyyy-MM-dd"
+        let today = f.string(from: now)
+        var blocks: [String] = []
+        let cleanFacts = facts.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanFacts.isEmpty {
+            blocks.append(String(cleanFacts.prefix(900)))
+        }
+        var used = 0
+        var items: [String] = []
+        for e in evidence {
+            let t = e.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, used + t.count <= 1500 else { continue }
+            items.append("- \(t)")
+            used += t.count
+        }
+        if !items.isEmpty {
+            blocks.append(items.joined(separator: "\n"))
+        }
+        guard !blocks.isEmpty else { return question }
+        let body = blocks.joined(separator: "\n\n")
+        if zh {
+            return """
+            【即時網路搜尋資料（日期：\(today)）】
+            \(body)
+
+            請優先根據以上最新搜尋資料直接、完整回答問題（資料裡有明確數字、日期、結論時以資料為準，不要編造；若資料不足再補充你的知識）：
+            \(question)
+            """
+        } else {
+            return """
+            [Live Web Search Results (Date: \(today))]
+            \(body)
+
+            Answer the user's question directly and completely using the search results above whenever relevant (trust concrete numbers, dates, and facts from the results over memory; do not invent facts):
+            \(question)
+            """
+        }
+    }
+
     // MARK: - 整理模型寫出來的字
 
     /// 去掉思考過程和 Markdown；中文轉成繁體、換成台灣用語
