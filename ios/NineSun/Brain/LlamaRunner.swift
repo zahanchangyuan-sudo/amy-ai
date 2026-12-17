@@ -97,7 +97,7 @@ final class LlamaRunner {
     }()
 
     /// gpu：用 Metal（手機的 GPU）；模擬器和沒有 GPU 的電腦要關掉
-    init(path: String, contextSize: Int = 4096, batchSize: Int = 512, gpu: Bool = true, threads: Int? = nil, batchThreads: Int? = nil) throws {
+    init(path: String, contextSize: Int = 4096, batchSize: Int = 512, ubatchSize: Int? = nil, gpu: Bool = true, threads: Int? = nil, batchThreads: Int? = nil) throws {
         _ = Self.backendOnce
         var mp = llama_model_default_params()
         mp.n_gpu_layers = gpu ? 999 : 0
@@ -126,7 +126,7 @@ final class LlamaRunner {
         let nb = batchThreads ?? defaultBatch
         cp.n_ctx = UInt32(contextSize)
         cp.n_batch = UInt32(batchSize)
-        cp.n_ubatch = UInt32(batchSize)
+        cp.n_ubatch = UInt32(min(batchSize, ubatchSize ?? batchSize))
         cp.n_threads = Int32(n)
         cp.n_threads_batch = Int32(nb)
         cp.offload_kqv = gpu
@@ -353,10 +353,9 @@ final class LlamaRunner {
             if let s = String(bytes: bytes, encoding: .utf8) {
                 text += s
                 bytes.removeAll(keepingCapacity: true)
-                // 只掃最後一小段視窗（新字長度 + 最長停止詞），從 O(N²) 降為 O(1)
+                // 只掃最後一小段視窗（新字長度 + 最長停止詞），從 endIndex 直接倒推、不呼叫 O(N) 的 text.count，真正 O(1)
                 if maxStopLen > 0 {
-                    let windowLen = min(text.count, s.count + maxStopLen)
-                    let tailStart = text.index(text.endIndex, offsetBy: -windowLen)
+                    let tailStart = text.index(text.endIndex, offsetBy: -(s.count + maxStopLen), limitedBy: text.startIndex) ?? text.startIndex
                     let tailRange = tailStart..<text.endIndex
                     var earliest: Range<String.Index>?
                     for st in stop {

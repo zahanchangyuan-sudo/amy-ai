@@ -17,21 +17,9 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
         let urls: [String]
     }
 
-    /// 本地大腦模型清單：保留原本已下載的 Gemma 4 Mahou，同時提供更聰明的官方推理／中文強化模型可自由切換
+    /// 本地大腦模型：保留單一 Gemma 4 E4B Mahou NSFW
     static let models: [Model] = [
-        Model(id: "qwen3-8b", name: "Qwen 3 8B（聰明推理・中文最強）",
-              file: "Qwen3-8B-Q4_K_M.gguf", bytes: 5_027_784_512,
-              urls: ["https://huggingface.co/unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf",
-                     "https://hf-mirror.com/unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf"]),
-        Model(id: "gemma4-e4b-it", name: "Gemma 4 E4B 官方版（均衡準確）",
-              file: "gemma-4-E4B-it-Q4_K_M.gguf", bytes: 4_977_171_584,
-              urls: ["https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
-                     "https://hf-mirror.com/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf"]),
-        Model(id: "qwen3-4b", name: "Qwen 3 4B 輕量版（最速流暢）",
-              file: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", bytes: 2_497_281_120,
-              urls: ["https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-                     "https://hf-mirror.com/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"]),
-        Model(id: "gemma4-e4b-mahou", name: "Gemma 4 E4B Mahou NSFW（角色扮演）",
+        Model(id: "gemma4-e4b-mahou", name: "Gemma 4 E4B Mahou NSFW",
               file: "gemma4-e4b-mahou-nsfw.Q4_K_M.gguf", bytes: 5_302_273_152,
               urls: ["https://huggingface.co/mradermacher/gemma4-e4b-mahou-nsfw-GGUF/resolve/main/gemma4-e4b-mahou-nsfw.Q4_K_M.gguf",
                      "https://hf-mirror.com/mradermacher/gemma4-e4b-mahou-nsfw-GGUF/resolve/main/gemma4-e4b-mahou-nsfw.Q4_K_M.gguf"]),
@@ -79,7 +67,7 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
         cfg.allowsCellularAccess = true
         session = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
         if !Self.models.contains(where: { $0.id == selectedID }) { selectedID = Self.models[0].id }
-        // 先輕量檢查本地檔案（移到背景執行緒避免開 App 首幀卡頓或閃黑）
+        // 先輕量檢查本地檔案（移到背景執行緒避免開 App 首幀卡頓或閃黑），確認就緒後立刻背景預載加速首輪回覆
         DispatchQueue.global(qos: .userInitiated).async {
             var initial: [String: State] = [:]
             for m in Self.models { initial[m.id] = self.isReady(m) ? .ready : .absent }
@@ -89,10 +77,13 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
             }
             DispatchQueue.main.async {
                 for (k, v) in initial where self.states[k] == nil { self.states[k] = v }
-                // 若先前未記錄偏好、但舊模型已經在手機裡，自動切回已下載好的模型免重下
                 if self.states[self.selectedID] != .ready,
                    let already = Self.models.first(where: { self.states[$0.id] == .ready }) {
                     self.selectedID = already.id
+                }
+                let useBrain = (UserDefaults.standard.data(forKey: "ninesun.useBrain").flatMap { try? JSONDecoder().decode(Bool.self, from: $0) }) ?? true
+                if useBrain, let ready = self.readyModel, !LocalBrain.shared.isLoaded {
+                    LocalBrain.shared.preload(modelPath: self.path(ready).path)
                 }
             }
         }

@@ -74,18 +74,19 @@ final class LocalBrain {
         let saved = sameModel ? old?.exportState() : nil
         old = nil
 
-        // 前景優先 8192 脈絡（大幅減少 Metal KV/暫存記憶體分配、加速載入與前後景快照搬移），
-        // 背景優先 4096（既有對話超過 3500 tokens 時先試 8192）；搭配滑動視窗續寫仍無字數上限
-        let needLargerBG = (saved?.tokens.count ?? 0) + 512 > 4096
-        let sizes = gpu ? [8192, 4096, 2048] : (needLargerBG ? [8192, 4096, 2048] : [4096, 2048])
-        let batch = gpu ? 512 : 128
+        // 優先 4096 脈絡＋較小 ubatch（256/128）：大幅降低 iPhone Metal KV/暫存記憶體壓力，
+        // 避免 iOS 記憶體壓縮把 5GB mmap 權重頁趕出記憶體而掉速，並讓載入與前後景快照搬移快 2 倍；
+        // 長回答透過滑動視窗續寫仍無字數上限。
+        let sizes = [4096, 2048]
+        let batch = gpu ? 512 : 256
+        let ubatch = gpu ? 256 : 128
         let cores = ProcessInfo.processInfo.activeProcessorCount
         let cpuDecodeThreads = max(1, min(2, cores))
         let cpuBatchThreads = max(2, min(4, cores - 2))
         var lastError: Error = LlamaRunner.Failure.context
         for ctx in sizes {
             do {
-                let r = try LlamaRunner(path: path, contextSize: ctx, batchSize: batch, gpu: gpu,
+                let r = try LlamaRunner(path: path, contextSize: ctx, batchSize: batch, ubatchSize: ubatch, gpu: gpu,
                                         threads: gpu ? nil : cpuDecodeThreads,
                                         batchThreads: gpu ? nil : cpuBatchThreads)
                 if let saved { r.importState(saved) }
@@ -220,19 +221,13 @@ final class LocalBrain {
             || (s.contains("<|channel>") && !s.contains("<channel|>"))
     }
 
-    /// 給本地開源模型的精煉高智商系統指示（固定不變、不放時刻，完整保留 KV cache 前綴複用）
+    /// 給本地開源模型的精簡高效系統指示（固定常數，短而準確，加速首次 prefill 並保留 KV cache 前綴複用）
     static func rawSystem(lang: String) -> String {
         switch lang {
         case "en", "es", "it":
-            return """
-            You are Amy, an accurate, logical, and helpful AI assistant.
-            Think carefully before answering. For math, logic, coding, or complex questions, reason step by step and double-check your result. Answer directly and completely in the user's language, with clear structure when helpful. Never invent facts, dates, or numbers you do not know—state uncertainty honestly.
-            """
+            return "You are Amy, an accurate, logical, concise AI assistant. Reason carefully, answer completely in the user's language, and never invent unknown facts."
         default:
-            return """
-            你是 Amy，一個聰明、邏輯清晰、準確可靠的 AI 助手。
-            回答前先釐清對方真正要問的重點；遇到數學、邏輯、程式、分析或複雜問題時一步一步推理並驗算，確保結論正確完整。直接用對方的語言回答（中文請用自然流暢的繁體中文），需要分點或步驟時清楚條列。不確定的事實、數字或日期請誠實說明，絕不胡編亂造。
-            """
+            return "你是 Amy，聰明準確、邏輯清晰的 AI 助手。直接用對方的語言清楚完整作答（中文用自然繁體），數學與邏輯問題逐步驗算，不確定時誠實說明不胡編。"
         }
     }
 
@@ -601,12 +596,18 @@ final class LocalBrain {
     static func tidy(_ raw: String, lang: String) -> String {
         var s = raw
         if let r = s.range(of: "</think>") { s = String(s[r.upperBound...]) } else if s.contains("<think>") { return "" }
-        if s.contains("<|channel>") {
-            s = s.replacingOccurrences(of: #"(?s)<\|channel>.*?<channel\|>"#, with: "", options: .regularExpression)   // Gemma 4 的思考
+        while let start = s.range(of: "<|channel>") {
+            if let end = s.range(of: "<channel|>", range: start.upperBound..<s.endIndex) {
+                s.removeSubrange(start.lowerBound..<end.upperBound)
+            } else {
+                // 思考區塊尚未結束
+                if lang == "raw" { return "" }
+                s.removeSubrange(start.lowerBound..<s.endIndex)
+                break
+            }
         }
         // 直接用開源模型：只拿掉思考過程，其他原樣（不轉繁體、不改格式）
         if lang == "raw" {
-            if s.contains("<|channel>") { return "" }
             return s.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         s = s.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "<|im_end|>", with: "")
