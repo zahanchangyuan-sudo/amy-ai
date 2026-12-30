@@ -112,7 +112,7 @@ object Palace {
         // 宮 9
         listOf(
             "樂觀", "正向", "愉快", "愉悅", "幸運", "運氣", "宗教", "信仰", "遷移", "文件", "文書", "文憑", "國外",
-            "出遠門", "文化", "豁達", "開朗", "積極", "理想", "善良", "品德", "盲目", "自大", "意義", "機遇", "機會"
+            "出遠門", "文化", "豁達", "包容", "開朗", "積極", "理想", "善良", "品德", "盲目", "自大", "意義", "機遇", "機會"
         ),
         // 宮 10
         listOf(
@@ -194,7 +194,7 @@ object Palace {
         listOf(
             "Optimism", "Positivity", "Cheer", "Delight", "Good fortune", "Luck", "Religion",
             "Faith", "Relocation", "Documents", "Paperwork", "Diplomas", "Abroad",
-            "Long journeys", "Culture", "Broad-mindedness", "Sunny temperament", "Drive",
+            "Long journeys", "Culture", "Broad-mindedness", "Inclusiveness", "Sunny temperament", "Drive",
             "Ideals", "Kindness", "Moral character", "Blindness", "Arrogance", "Meaning",
             "Opportunity", "Chance"
         ),
@@ -290,7 +290,7 @@ object Palace {
         listOf(
             "Optimismo", "Actitud positiva", "Alegría", "Deleite", "Buena fortuna", "Suerte",
             "Religión", "Fe", "Traslado", "Documentos", "Papeleo", "Títulos", "El extranjero",
-            "Viajes largos", "Cultura", "Amplitud de miras", "Temperamento alegre", "Empuje",
+            "Viajes largos", "Cultura", "Amplitud de miras", "Inclusividad", "Temperamento alegre", "Empuje",
             "Ideales", "Bondad", "Carácter moral", "Ceguera", "Arrogancia", "Significado",
             "Oportunidad", "Ocasión"
         ),
@@ -384,7 +384,7 @@ object Palace {
         listOf(
             "Ottimismo", "Positività", "Allegria", "Gioia", "Buona sorte", "Fortuna",
             "Religione", "Fede", "Trasferimento", "Documenti", "Pratiche burocratiche",
-            "Diplomi", "L'estero", "Viaggi lunghi", "Cultura", "Apertura mentale",
+            "Diplomi", "L'estero", "Viaggi lunghi", "Cultura", "Apertura mentale", "Inclusività",
             "Temperamento solare", "Slancio", "Ideali", "Bontà", "Carattere morale", "Cecità",
             "Arroganza", "Significato", "Opportunità", "Occasione"
         ),
