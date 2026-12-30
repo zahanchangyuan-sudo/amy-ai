@@ -1,0 +1,80 @@
+name: Build Jiugong IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Run JiugongCore tests
+        working-directory: Core
+        run: swift test
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: App
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app
+        working-directory: App
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Jiugong.xcodeproj \
+            -scheme Jiugong \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee xcodebuild.log | grep -E "error:|BUILD" || true
+          if grep -q "BUILD FAILED" xcodebuild.log || ! test -f build/Build/Products/Release-iphoneos/Jiugong.app/Jiugong; then
+            grep -B2 -A6 "error:" xcodebuild.log | head -120
+            tail -60 xcodebuild.log
+            exit 1
+          fi
+
+      - name: Package IPA & Source Zip
+        working-directory: App
+        run: |
+          rm -rf Payload && mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Jiugong.app Payload/
+          ls -la Payload/Jiugong.app
+          test -f Payload/Jiugong.app/Jiugong
+          mkdir -p ../dist
+          zip -qry ../dist/Jiugong.ipa Payload
+          git -C .. archive --format=zip --prefix=jiugong-mirror/ -o "$GITHUB_WORKSPACE/dist/Jiugong-source.zip" HEAD
+          ls -lh ../dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jiugong-ipa
+          path: |
+            dist/Jiugong.ipa
+            dist/Jiugong-source.zip
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jiugong-build-${{ github.run_number }}
+          name: 九宮鏡 Build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          files: |
+            dist/Jiugong.ipa
+            dist/Jiugong-source.zip
+          body: |
+            九宮鏡（Jiugong Mirror）未簽名 IPA 與完整原始碼。
+            請使用 Sideloadly、AltStore 或 TrollStore 自行簽名安裝。
