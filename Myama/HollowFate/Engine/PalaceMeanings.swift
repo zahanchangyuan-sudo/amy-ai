@@ -123,7 +123,7 @@ public struct Palace {
         ["Being noticed", "Entertainment", "Enjoyment", "Happiness",
          "Peach Blossom (romantic attraction, people drawn to you)", "Attraction", "Sex",
          "Standing out", "Romance", "Men", "Being seen", "Warmth", "Extraversion",
-         "Abundance", "Passion", "Father"],
+         "Abundance", "Enthusiasm", "Father"],
         // 6宮
         ["Drudgery", "Busyness", "Scattered, disordered thoughts", "Mental exhaustion",
          "Weariness", "Tension", "Being talked about", "Everyday matters", "Labour",
@@ -184,14 +184,14 @@ public struct Palace {
         // 4宮
         ["Hogar", "Sensación de seguridad", "Sensibilidad", "Ansiedad", "Fragilidad",
          "Vacío interior", "Preocupación", "Inquietud", "Introvertido/a", "Retraimiento",
-         "Frialdad", "Pobreza", "Escasez", "Egoísmo", "Desgaste interior", "Ambiente",
+         "Frialdad", "Pobreza", "Escasez", "Egoísmo", "Desgaste interior", "Entorno",
          "Entorno donde se vive", "Familia de origen", "El entorno en que se nació",
          "País de nacimiento", "Mujeres", "Madre"],
         // 5宮
         ["Ser notado", "Entretenimiento", "Disfrute", "Alegría",
          "Flor de Durazno (atracción amorosa, quienes se sienten atraídos por ti)", "Atracción",
          "Sexo", "Destacar", "Romance", "Hombres", "Ser visto", "Calidez", "Extroversión",
-         "Abundancia", "Pasión", "Padre"],
+         "Abundancia", "Entusiasmo", "Padre"],
         // 6宮
         ["Trabajo penoso", "Ajetreo", "Pensamientos dispersos y desordenados",
          "Agotamiento mental", "Cansancio", "Tensión", "Ser objeto de comentarios",
@@ -262,7 +262,7 @@ public struct Palace {
         ["Essere notati", "Divertimento", "Piacere", "Gioia",
          "Fiore di Pesco (attrazione amorosa, chi si sente attratto da te)", "Attrazione",
          "Sesso", "Distinguersi", "Amore", "Uomini", "Essere visti", "Calore", "Estroversione",
-         "Abbondanza", "Passione", "Padre"],
+         "Abbondanza", "Entusiasmo", "Padre"],
         // 6宮
         ["Lavoro gravoso", "Affaccendamento", "Pensieri sparsi e disordinati",
          "Esaurimento mentale", "Stanchezza", "Tensione", "Essere oggetto di chiacchiere",
