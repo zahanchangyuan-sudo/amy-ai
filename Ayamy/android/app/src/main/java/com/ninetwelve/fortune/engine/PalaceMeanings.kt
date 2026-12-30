@@ -91,7 +91,7 @@ object Palace {
         ),
         // 宮 5
         listOf(
-            "受人關注", "娛樂", "享樂", "快樂", "桃花", "吸引力", "性", "引人矚目", "戀愛", "男性", "被看見", "溫暖",
+            "受人關注", "娛樂", "享樂", "快樂", "桃花", "吸引力", "性", "引人矚目", "戀愛", "男性", "被看見", "溫暖", "開放",
             "外向", "富足", "熱情", "父親"
         ),
         // 宮 6
@@ -166,7 +166,7 @@ object Palace {
         listOf(
             "Being noticed", "Entertainment", "Enjoyment", "Happiness",
             "Peach Blossom (romantic attraction, people drawn to you)", "Attraction", "Sex",
-            "Standing out", "Romance", "Men", "Being seen", "Warmth", "Extraversion",
+            "Standing out", "Romance", "Men", "Being seen", "Warmth", "Openness", "Extraversion",
             "Abundance", "Enthusiasm", "Father"
         ),
         // 宮 6
@@ -259,7 +259,7 @@ object Palace {
         listOf(
             "Ser notado", "Entretenimiento", "Disfrute", "Alegría",
             "Flor de Durazno (atracción amorosa, quienes se sienten atraídos por ti)",
-            "Atracción", "Sexo", "Destacar", "Romance", "Hombres", "Ser visto", "Calidez",
+            "Atracción", "Sexo", "Destacar", "Romance", "Hombres", "Ser visto", "Calidez", "Apertura",
             "Extroversión", "Abundancia", "Entusiasmo", "Padre"
         ),
         // 宮 6
@@ -354,7 +354,7 @@ object Palace {
         listOf(
             "Essere notati", "Divertimento", "Piacere", "Gioia",
             "Fiore di Pesco (attrazione amorosa, chi si sente attratto da te)", "Attrazione",
-            "Sesso", "Distinguersi", "Amore", "Uomini", "Essere visti", "Calore",
+            "Sesso", "Distinguersi", "Amore", "Uomini", "Essere visti", "Calore", "Apertura",
             "Estroversione", "Abbondanza", "Entusiasmo", "Padre"
         ),
         // 宮 6

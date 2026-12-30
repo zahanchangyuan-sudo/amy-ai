@@ -74,7 +74,7 @@ public struct Palace {
         ["家庭", "安全感", "敏感", "焦慮", "脆弱", "空落", "擔心", "擔憂", "內向", "內縮", "陰冷", "貧乏", "匱乏", "自私", "內耗", "環境", "居住環境", "原生家庭", "出生環境",
          "出生國家", "女性", "母親"],
         // 5宮
-        ["受人關注", "娛樂", "享樂", "快樂", "桃花", "吸引力", "性", "引人矚目", "戀愛", "男性", "被看見", "溫暖", "外向", "富足", "熱情", "父親"],
+        ["受人關注", "娛樂", "享樂", "快樂", "桃花", "吸引力", "性", "引人矚目", "戀愛", "男性", "被看見", "溫暖", "開放", "外向", "富足", "熱情", "父親"],
         // 6宮
         ["勞碌", "忙碌", "思緒混亂無序", "心累", "勞累", "緊張", "議論", "日常的事物", "勞動", "想得多", "社交", "交際", "想法",
          "聚焦", "執念", "重複的事情", "注意力", "反覆", "日常氣場"],
@@ -122,7 +122,7 @@ public struct Palace {
         // 5宮
         ["Being noticed", "Entertainment", "Enjoyment", "Happiness",
          "Peach Blossom (romantic attraction, people drawn to you)", "Attraction", "Sex",
-         "Standing out", "Romance", "Men", "Being seen", "Warmth", "Extraversion",
+         "Standing out", "Romance", "Men", "Being seen", "Warmth", "Openness", "Extraversion",
          "Abundance", "Enthusiasm", "Father"],
         // 6宮
         ["Drudgery", "Busyness", "Scattered, disordered thoughts", "Mental exhaustion",
@@ -190,7 +190,7 @@ public struct Palace {
         // 5宮
         ["Ser notado", "Entretenimiento", "Disfrute", "Alegría",
          "Flor de Durazno (atracción amorosa, quienes se sienten atraídos por ti)", "Atracción",
-         "Sexo", "Destacar", "Romance", "Hombres", "Ser visto", "Calidez", "Extroversión",
+         "Sexo", "Destacar", "Romance", "Hombres", "Ser visto", "Calidez", "Apertura", "Extroversión",
          "Abundancia", "Entusiasmo", "Padre"],
         // 6宮
         ["Trabajo penoso", "Ajetreo", "Pensamientos dispersos y desordenados",
@@ -261,7 +261,7 @@ public struct Palace {
         // 5宮
         ["Essere notati", "Divertimento", "Piacere", "Gioia",
          "Fiore di Pesco (attrazione amorosa, chi si sente attratto da te)", "Attrazione",
-         "Sesso", "Distinguersi", "Amore", "Uomini", "Essere visti", "Calore", "Estroversione",
+         "Sesso", "Distinguersi", "Amore", "Uomini", "Essere visti", "Calore", "Apertura", "Estroversione",
          "Abbondanza", "Entusiasmo", "Padre"],
         // 6宮
         ["Lavoro gravoso", "Affaccendamento", "Pensieri sparsi e disordinati",
