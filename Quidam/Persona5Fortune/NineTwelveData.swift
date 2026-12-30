@@ -410,7 +410,7 @@ enum PalaceData {
                 "Warmth",
                 "Extraversion",
                 "Abundance",
-                "Passion",
+                "Enthusiasm",
                 "Father",
             ],
             [
@@ -643,7 +643,7 @@ enum PalaceData {
                 "Escasez",
                 "Egoísmo",
                 "Desgaste interior",
-                "Ambiente",
+                "Entorno",
                 "Entorno donde se vive",
                 "Familia de origen",
                 "El entorno en que se nació",
@@ -666,7 +666,7 @@ enum PalaceData {
                 "Calidez",
                 "Extroversión",
                 "Abundancia",
-                "Pasión",
+                "Entusiasmo",
                 "Padre",
             ],
             [
@@ -922,7 +922,7 @@ enum PalaceData {
                 "Calore",
                 "Estroversione",
                 "Abbondanza",
-                "Passione",
+                "Entusiasmo",
                 "Padre",
             ],
             [
